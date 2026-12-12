@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>珊瑚湾 3D · 多人海边互动空间 | Coral Cove Three.js</title>
+  <meta
+    name="description"
+    content="基于 Three.js、WebSocket 与 Web Audio API 构建的多人实时在线 3D 海边互动场景，支持海浪游泳、沙滩排球、篝火烟花、捡海螺与海风原创电台音乐。"
+  />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌴</text></svg>" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene-canvas" aria-label="珊瑚湾 3D 海边互动场景"></canvas>
+
+  <!-- Main HUD Overlay -->
+  <div class="hud-layer" id="hud-layer">
+    <!-- Top Header & Controls -->
+    <header class="top-bar">
+      <div class="brand-cluster glass-panel">
+        <div class="brand-mark" aria-hidden="true">🌴</div>
+        <div class="brand-title-group">
+          <h1>珊瑚湾 3D · Coral Cove</h1>
+          <p class="brand-subtitle">多人在线海边互动世界 · Three.js + Web Audio</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <div class="stat-chip glass-panel" title="收集的海螺与海星">
+          <span aria-hidden="true">🐚</span>
+          <span id="shell-count">0</span>
+        </div>
+
+        <div class="stat-chip glass-panel" title="沙滩排球蓝队 vs 红队比分">
+          <span aria-hidden="true">🏐</span>
+          <span id="volleyball-score"><span class="score-blue">0</span> : <span class="score-red">0</span></span>
+        </div>
+
+        <div class="time-controls glass-panel" role="group" aria-label="切换昼夜时段">
+          <button type="button" class="time-btn" id="time-sunrise" data-time="sunrise">🌅 清晨</button>
+          <button type="button" class="time-btn" id="time-noon" data-time="noon">☀️ 正午</button>
+          <button type="button" class="time-btn active" id="time-sunset" data-time="sunset">🌇 日落</button>
+          <button type="button" class="time-btn" id="time-night" data-time="night">🌙 星夜</button>
+        </div>
+      </div>
+
+      <div class="right-controls">
+        <div class="action-row">
+          <button type="button" class="pill-btn" id="online-players-btn">
+            <span>🟢 在线</span>
+            <strong id="online-count">1</strong>
+          </button>
+          <button type="button" class="pill-btn" id="bot-count-btn" title="切换海滩 AI 旅伴人数">
+            🤖 旅伴: <strong id="bot-count-val">5</strong>
+          </button>
+          <button type="button" class="pill-btn" id="toggle-twin-btn" title="在右上角打开第二个玩家窗口测试真实多人同屏">
+            👥 双开联机测试
+          </button>
+        </div>
+
+        <nav class="teleport-bar glass-panel" aria-label="场景快捷传送">
+          <button type="button" class="tp-btn" id="tp-volleyball" data-tp="volleyball">🏐 排球场</button>
+          <button type="button" class="tp-btn" id="tp-bonfire" data-tp="bonfire">🔥 篝火</button>
+          <button type="button" class="tp-btn" id="tp-pier" data-tp="pierEnd">🎆 栈道烟花</button>
+          <button type="button" class="tp-btn" id="tp-tiki" data-tp="tikiBar">🍹 音乐吧台</button>
+          <button type="button" class="tp-btn" id="tp-ocean" data-tp="ocean">🏊 下海游泳</button>
+        </nav>
+
+        <div class="players-popover glass-panel interactive-panel" id="players-popover">
+          <div class="players-popover-head">
+            <span>海滩在线成员</span>
+            <span id="players-popover-sub">实时同步中</span>
+          </div>
+          <ul class="players-list" id="players-list"></ul>
+        </div>
+      </div>
+    </header>
+
+    <!-- Bottom Chat & Seaside Radio -->
+    <footer class="bottom-bar">
+      <section class="chat-widget glass-panel" aria-label="多人聊天与表情动作">
+        <div class="emote-row">
+          <button type="button" class="emote-btn" id="emote-wave" data-emote="wave" title="快捷键 1">👋 挥手</button>
+          <button type="button" class="emote-btn" id="emote-dance" data-emote="dance" title="快捷键 2">💃 热舞</button>
+          <button type="button" class="emote-btn" id="emote-cheer" data-emote="cheer" title="快捷键 3">🎉 欢呼</button>
+          <button type="button" class="emote-btn" id="emote-heart" data-emote="heart" title="快捷键 4">❤️ 比心</button>
+          <button type="button" class="emote-btn" id="emote-chill" data-emote="chill" title="快捷键 5">😎 吹海风</button>
+        </div>
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <form class="chat-input-row" id="chat-form">
+          <input
+            type="text"
+            class="chat-input"
+            id="chat-input"
+            placeholder="输入消息按回车发送，头顶冒泡..."
+            maxlength="100"
+            autocomplete="off"
+          />
+          <button type="submit" class="chat-send-btn" id="chat-send-btn">发送</button>
+        </form>
+      </section>
+
+      <section class="radio-widget glass-panel" aria-label="海风音乐电台与环境音">
+        <div class="radio-top">
+          <div class="radio-meta">
+            <div class="radio-kicker">Seaside Live Synth Radio</div>
+            <div class="radio-track-title" id="track-title">《夏风海岸》</div>
+            <div class="radio-track-sub" id="track-subtitle">Tropical Bossa · 104 BPM</div>
+          </div>
+          <div class="radio-controls">
+            <button type="button" class="icon-btn" id="music-prev-btn" aria-label="上一首">⏮</button>
+            <button type="button" class="icon-btn primary" id="music-toggle-btn" aria-label="播放或暂停音乐">⏸</button>
+            <button type="button" class="icon-btn" id="music-next-btn" aria-label="下一首">⏭</button>
+          </div>
+        </div>
+        <div class="visualizer-wrap">
+          <canvas id="audio-visualizer" width="280" height="28"></canvas>
+        </div>
+        <div class="volume-sliders">
+          <label class="slider-field" for="music-vol">
+            <span>🎵 音乐音量</span>
+            <input type="range" id="music-vol" min="0" max="100" value="68" />
+          </label>
+          <label class="slider-field" for="ocean-vol">
+            <span>🌊 海浪海风</span>
+            <input type="range" id="ocean-vol" min="0" max="100" value="52" />
+          </label>
+        </div>
+      </section>
+    </footer>
+  </div>
+
+  <!-- Interactive Proximity Prompt & Toast -->
+  <div class="center-overlay">
+    <button type="button" class="interact-prompt" id="interact-prompt">
+      <span class="key-badge">E</span>
+      <span id="interact-label">交互</span>
+    </button>
+    <div class="toast-banner" id="toast-banner" role="status"></div>
+  </div>
+
+  <!-- Mobile / Touch Virtual Joystick -->
+  <div class="mobile-controls" id="mobile-controls">
+    <div class="joystick-pad" id="joystick-pad">
+      <div class="joystick-knob" id="joystick-knob"></div>
+    </div>
+    <div class="mobile-action-btns">
+      <button type="button" class="mobile-action-btn" id="mobile-jump-btn">跳跃</button>
+      <button type="button" class="mobile-action-btn" id="mobile-interact-btn">互动 (E)</button>
+    </div>
+  </div>
+
+  <!-- Twin Multiplayer PiP Window -->
+  <aside class="twin-window" id="twin-window" aria-label="双开联机测试窗口">
+    <div class="twin-header">
+      <span>👥 第二视角联机客户端 (实时 WebSocket)</span>
+      <button type="button" class="twin-close-btn" id="twin-close-btn">关闭</button>
+    </div>
+    <iframe class="twin-iframe" id="twin-iframe" title="双开海边联机测试玩家"></iframe>
+  </aside>
+
+  <!-- Welcome / Avatar Customization Modal -->
+  <div class="welcome-backdrop" id="welcome-modal" role="dialog" aria-modal="true" aria-labelledby="welcome-heading">
+    <div class="welcome-card">
+      <div class="welcome-header">
+        <h2 id="welcome-heading">欢迎来到珊瑚湾 3D 海滩 🏖️</h2>
+        <p>定制你的海滩造型，加入在线玩家与 AI 旅伴的海滨派对</p>
+      </div>
+
+      <div class="form-group">
+        <label for="nickname-input">海滩昵称</label>
+        <input
+          type="text"
+          id="nickname-input"
+          class="text-input"
+          value="珊瑚旅人"
+          maxlength="16"
+          placeholder="输入你的昵称"
+        />
+      </div>
+
+      <div class="form-group">
+        <label>服装主题色</label>
+        <div class="swatch-row" id="color-swatches">
+          <button type="button" class="swatch-btn selected" data-color="#ff7b54" style="background:#ff7b54" aria-label="珊瑚橙"></button>
+          <button type="button" class="swatch-btn" data-color="#19a7b8" style="background:#19a7b8" aria-label="泻湖青"></button>
+          <button type="button" class="swatch-btn" data-color="#f2b651" style="background:#f2b651" aria-label="暖阳金"></button>
+          <button type="button" class="swatch-btn" data-color="#2ec4b6" style="background:#2ec4b6" aria-label="薄荷绿"></button>
+          <button type="button" class="swatch-btn" data-color="#ef476f" style="background:#ef476f" aria-label="火烈鸟粉"></button>
+          <button type="button" class="swatch-btn" data-color="#3a86ff" style="background:#3a86ff" aria-label="深海蓝"></button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>海滩配饰</label>
+        <div class="hat-row" id="hat-selector">
+          <button type="button" class="hat-btn selected" data-hat="sunhat">👒 度假草帽</button>
+          <button type="button" class="hat-btn" data-hat="cap">🧢 冲浪鸭舌帽</button>
+          <button type="button" class="hat-btn" data-hat="shades">🕶️ 潮流墨镜</button>
+          <button type="button" class="hat-btn" data-hat="captain">⚓ 船长帽</button>
+          <button type="button" class="hat-btn" data-hat="none">🌊 清爽无配饰</button>
+        </div>
+      </div>
+
+      <div class="controls-guide">
+        <span><strong>WASD / 方向键</strong> 移动</span>
+        <span><strong>鼠标拖拽 / 滚轮</strong> 视角与缩放</span>
+        <span><strong>E / 点击物体</strong> 排球·烟花·篝火·躺椅</span>
+        <span><strong>1 - 5</strong> 挥手·热舞·欢呼表情</span>
+      </div>
+
+      <button type="button" class="enter-btn" id="enter-beach-btn">
+        🎵 开启海风音乐并进入海滩
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

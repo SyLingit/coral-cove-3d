@@ -1,0 +1,14 @@
+{
+  "name": "coral-cove-3d",
+  "version": "1.0.0",
+  "description": "Multiplayer 3D interactive seaside hangout built with Three.js, WebSockets, and Web Audio API",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "three": "^0.172.0",
+    "ws": "^8.18.0"
+  }
+}
